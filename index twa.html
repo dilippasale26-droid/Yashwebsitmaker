@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quantum Builder 5.0 Enterprise</title>
+    
+    <!-- PWA Configuration -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="icon" type="image/png" href="yash_web.png">
+    <link rel="apple-touch-icon" href="yash_web.png">
+
+    <!-- Icons & Zip Libs -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Fira+Code:wght@400&display=swap');
+
+        :root {
+            --bg: #0f172a; --panel: #1e293b; --border: #334155;
+            --primary: #3b82f6; --accent: #10b981; --warn: #f59e0b;
+            --text: #f8fafc; --muted: #94a3b8;
+        }
+        
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* HEADER */
+        .header {
+            height: 60px; background: var(--panel); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 15px; z-index: 100;
+        }
+        .brand { font-weight: 700; color: var(--primary); font-size: 1.2rem; display: flex; gap: 10px; align-items: center; }
+        .page-control { display: flex; align-items: center; gap: 10px; background: #0f172a; padding: 5px 15px; border-radius: 20px; border: 1px solid var(--border); }
+        .btn {
+            background: #334155; color: white; border: none; padding: 8px 16px; border-radius: 6px; 
+            cursor: pointer; font-size: 0.9rem; transition: 0.2s; display: flex; align-items: center; gap: 6px;
+        }
+        .btn:hover { background: #475569; }
+        .btn-primary { background: var(--primary); }
+        .btn-success { background: var(--accent); color: #000; font-weight: bold; }
+
+        /* WORKSPACE */
+        .workspace { flex: 1; display: flex; overflow: hidden; position: relative; }
+
+        /* SIDEBAR TOOLS */
+        .sidebar {
+            width: 70px; background: var(--panel); border-right: 1px solid var(--border);
+            display: flex; flex-direction: column; align-items: center; padding-top: 20px; gap: 15px; overflow-y: auto;
+        }
+        .tool {
+            width: 50px; height: 50px; background: #0f172a; border-radius: 10px; border: 1px solid var(--border);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            font-size: 10px; color: var(--muted); cursor: pointer; transition: 0.2s;
+        }
+        .tool:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-2px); }
+        .tool i { font-size: 20px; margin-bottom: 5px; }
+
+        /* CANVAS */
+        .canvas-area {
+            flex: 1; background: #020617; position: relative; overflow: auto;
+            display: flex; justify-content: center; padding-top: 20px;
+            background-image: radial-gradient(#1e293b 1px, transparent 1px); background-size: 20px 20px;
+        }
+        #app-frame {
+            width: 375px; height: 667px; background: white; position: relative; 
+            box-shadow: 0 0 40px rgba(0,0,0,0.5); overflow: hidden; transition: 0.3s;
+        }
+
+        /* ELEMENTS */
+        .element { position: absolute; cursor: grab; user-select: none; border: 1px dashed transparent; }
+        .element:hover { border-color: var(--primary); }
+        .element.selected { border: 2px solid var(--primary); z-index: 50; }
+        
+        .el-btn { background: var(--primary); color: white; display: flex; align-items: center; justify-content: center; padding: 10px; border-radius: 5px; text-align: center; }
+        .el-text { color: #333; font-size: 16px; padding: 5px; white-space: nowrap; }
+        .el-input { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; pointer-events: none; }
+        .el-img, .el-video { width: 100px; height: 100px; background: #eee; }
+        .el-img img, .el-video video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+        .el-box { width: 100px; height: 100px; background: #cbd5e1; }
+
+        /* PROPERTIES PANEL */
+        .props-panel {
+            width: 340px; background: var(--panel); border-left: 1px solid var(--border);
+            display: flex; flex-direction: column; position: absolute; right: -340px; top: 0; bottom: 0;
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 60; box-shadow: -5px 0 20px rgba(0,0,0,0.5);
+        }
+        .props-panel.active { right: 0; }
+        
+        .props-header { padding: 15px; background: #0f172a; font-weight: 600; display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); }
+        .props-content { flex: 1; padding: 15px; overflow-y: auto; }
+        
+        .form-group { margin-bottom: 15px; }
+        .label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; font-weight: 600; }
+        
+        input, select, textarea {
+            width: 100%; background: #0f172a; border: 1px solid var(--border); color: white;
+            padding: 10px; border-radius: 5px; font-family: 'Inter', sans-serif; font-size: 13px;
+        }
+        input:focus, textarea:focus { border-color: var(--primary); }
+        
+        /* Action Select Box */
+        #action-select { background: #1e293b; border-color: var(--accent); color: var(--accent); font-weight: bold; }
+
+        /* RUN MODE */
+        body.running .header, body.running .sidebar, body.running .props-panel { display: none !important; }
+        body.running .canvas-area { padding: 0; background: black; align-items: center; }
+        body.running #app-frame { width: 100%; height: 100%; transform: none; border-radius: 0; }
+        body.running .element { cursor: pointer; }
+        body.running .el-input { pointer-events: auto; }
+        body.running video { pointer-events: auto; }
+
+        .stop-btn {
+            position: fixed; top: 20px; right: 20px; background: #ef4444; color: white;
+            padding: 8px 20px; border-radius: 30px; cursor: pointer; z-index: 9999; display: none; font-weight: bold;
+        }
+        body.running .stop-btn { display: block; }
+        
+        /* Hidden */
+        .hidden-uploader { display: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="header">
+        <div class="brand"><i class="fas fa-cube"></i> Quantum 5.0</div>
+        
+        <!-- Multi-Page Controls -->
+        <div class="page-control">
+            <span class="label" style="margin:0; color:white;">Page:</span>
+            <select id="page-switcher" onchange="switchPage(this.value)" style="width: 120px; padding: 5px;">
+                <option value="home">Home (Main)</option>
+            </select>
+            <i class="fas fa-plus-circle" onclick="addNewPage()" style="cursor:pointer; color:var(--accent);" title="Add Page"></i>
+        </div>
+
+        <div style="display:flex; gap:10px;">
+            <button class="btn" onclick="setAppBg()"><i class="far fa-image"></i> BG</button>
+            <button class="btn btn-primary" onclick="toggleRun()"><i class="fas fa-play"></i> Run</button>
+            <button class="btn btn-success" onclick="exportSite()"><i class="fas fa-download"></i> Export Site</button>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <!-- Tools -->
+        <div class="sidebar">
+            <div class="tool" onclick="addElement('div')" title="Container Box"><i class="far fa-square"></i>Box</div>
+            <div class="tool" onclick="addElement('text')" title="Text"><i class="fas fa-font"></i>Text</div>
+            <div class="tool" onclick="addElement('button')" title="Action Button"><i class="fas fa-mouse-pointer"></i>Btn</div>
+            <div class="tool" onclick="addElement('input')" title="User Input"><i class="fas fa-keyboard"></i>Input</div>
+            <div class="tool" onclick="addElement('image')" title="Image"><i class="far fa-image"></i>Img</div>
+            <div class="tool" onclick="addElement('video')" title="Video Player"><i class="fas fa-video"></i>Vid</div>
+            <div class="tool" onclick="addElement('audio')" title="Audio Player"><i class="fas fa-music"></i>Snd</div>
+        </div>
+
+        <!-- Canvas -->
+        <div class="canvas-area" onclick="deselect()">
+            <div id="app-frame"></div>
+        </div>
+
+        <!-- Properties -->
+        <div class="props-panel" id="propsPanel">
+            <div class="props-header">
+                <span id="p-header-title">Properties</span>
+                <i class="fas fa-times" onclick="closePanel()" style="cursor:pointer"></i>
+            </div>
+            <div class="props-content">
+                <div class="form-group">
+                    <label class="label">ID (Use in Logic)</label>
+                    <input type="text" id="p-id" readonly style="font-weight:bold; color:var(--primary);">
+                </div>
+
+                <!-- Contextual Actions -->
+                <div class="form-group" style="background: #1e293b; padding: 10px; border: 1px solid var(--accent); border-radius: 8px;">
+                    <label class="label" style="color:var(--accent);">⚡ Quick Actions</label>
+                    <select id="action-select" onchange="insertAction()">
+                        <option value="">-- Select Action --</option>
+                        <!-- Options populated by JS -->
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="label">Logic / Code</label>
+                    <textarea id="p-script" style="height:100px; color:#a5b4fc;" placeholder="Select an action above or type JS..." onchange="saveProps()"></textarea>
+                </div>
+
+                <hr style="border-color:var(--border);">
+
+                <div class="form-group">
+                    <label class="label">Text / Content</label>
+                    <input type="text" id="p-text" oninput="saveProps()">
+                </div>
+                
+                <div class="form-group" style="display:flex; gap:10px;">
+                    <div style="flex:1"><label class="label">Background</label><input type="color" id="p-bg" oninput="saveProps()"></div>
+                    <div style="flex:1"><label class="label">Text Color</label><input type="color" id="p-color" oninput="saveProps()"></div>
+                </div>
+
+                <div class="form-group" style="display:flex; gap:10px;">
+                    <div style="flex:1"><label class="label">Width</label><input type="number" id="p-w" oninput="saveProps()"></div>
+                    <div style="flex:1"><label class="label">Height</label><input type="number" id="p-h" oninput="saveProps()"></div>
+                </div>
+                
+                <button class="btn" onclick="deleteElement()" style="width:100%; background:#ef4444; margin-top:10px;">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="stop-btn" onclick="toggleRun()"><i class="fas fa-stop"></i> Stop</div>
+    <input type="file" id="file-uploader" class="hidden-uploader">
+
+    <script>
+        // --- 1. STATE MANAGEMENT (Multi-Page) ---
+        let pages = { 'home': '' };
+        let currentPage = 'home';
+        let selectedEl = null;
+        const frame = document.getElementById('app-frame');
+
+        // Page System
+        function addNewPage() {
+            const name = prompt("Enter new page name (e.g., about, contact):");
+            if(name && !pages[name]) {
+                // Save current page first
+                pages[currentPage] = frame.innerHTML;
+                // Create new
+                pages[name] = '';
+                // Update UI
+                const opt = document.createElement('option');
+                opt.value = name; opt.innerText = name;
+                document.getElementById('page-switcher').appendChild(opt);
+                // Switch
+                switchPage(name);
+                document.getElementById('page-switcher').value = name;
+            } else if(pages[name]) {
+                alert("Page already exists!");
+            }
+        }
+
+        function switchPage(pageName) {
+            // Save current state
+            pages[currentPage] = frame.innerHTML;
+            // Load new state
+            currentPage = pageName;
+            frame.innerHTML = pages[currentPage];
+            // Re-attach listeners
+            document.querySelectorAll('.element').forEach(makeDraggable);
+        }
+
+        // --- 2. ELEMENT FACTORY ---
+        function addElement(type) {
+            const id = type + '_' + Math.floor(Math.random()*1000);
+            const el = document.createElement('div');
+            el.id = id; el.className = 'element'; el.dataset.type = type;
+            el.style.left = '50px'; el.style.top = '100px';
+
+            if(type === 'button') {
+                el.classList.add('el-btn'); el.innerText = 'Button';
+                el.style.width = '120px'; el.style.height = '40px';
+            } else if(type === 'text') {
+                el.classList.add('el-text'); el.innerText = 'New Text';
+            } else if(type === 'image') {
+                el.classList.add('el-img');
+                el.innerHTML = '<img src="https://via.placeholder.com/150">';
+                el.style.width = '100px'; el.style.height = '100px';
+                uploadAsset(url => el.querySelector('img').src = url, 'image/*');
+            } else if(type === 'video') {
+                el.classList.add('el-video');
+                el.innerHTML = '<video src="" controls style="width:100%; height:100%; object-fit:cover;"></video>';
+                el.style.width = '200px'; el.style.height = '150px';
+                uploadAsset(url => el.querySelector('video').src = url, 'video/*');
+            } else if(type === 'audio') {
+                el.style.background = '#f472b6'; el.style.width='50px'; el.style.height='50px'; el.style.borderRadius='50%';
+                el.style.display='flex'; el.style.alignItems='center'; el.style.justifyContent='center';
+                el.innerHTML = '<i class="fas fa-music"></i><audio></audio>';
+                uploadAsset(url => el.querySelector('audio').src = url, 'audio/*');
+            } else if(type === 'input') {
+                el.innerHTML = '<input type="text" class="el-input" placeholder="Type here...">';
+                el.style.width = '200px';
+            } else if(type === 'div') {
+                el.classList.add('el-box');
+            }
+
+            frame.appendChild(el);
+            makeDraggable(el);
+            selectEl(el);
+        }
+
+        function uploadAsset(cb, type) {
+            const up = document.getElementById('file-uploader');
+            up.accept = type;
+            up.onchange = e => {
+                const f = e.target.files[0];
+                if(f) { const r = new FileReader(); r.onload=ev=>cb(ev.target.result); r.readAsDataURL(f); }
+            };
+            up.click();
+        }
+
+        // --- 3. DRAG SYSTEM ---
+        function makeDraggable(el) {
+            let startX, startY, initX, initY;
+            const start = e => {
+                if(document.body.classList.contains('running')) {
+                    executeLogic(el);
+                    return;
+                }
+                e.stopPropagation(); selectEl(el);
+                const t = e.touches ? e.touches[0] : e;
+                startX = t.clientX; startY = t.clientY;
+                initX = el.offsetLeft; initY = el.offsetTop;
+                document.addEventListener('mousemove', move); document.addEventListener('touchmove', move);
+                document.addEventListener('mouseup', end); document.addEventListener('touchend', end);
+            };
+            const move = e => {
+                const t = e.touches ? e.touches[0] : e;
+                el.style.left = (initX + t.clientX - startX) + 'px';
+                el.style.top = (initY + t.clientY - startY) + 'px';
+            };
+            const end = () => {
+                document.removeEventListener('mousemove', move); document.removeEventListener('touchmove', move);
+                document.removeEventListener('mouseup', end); document.removeEventListener('touchend', end);
+                pages[currentPage] = frame.innerHTML; // Auto-save
+            };
+            el.addEventListener('mousedown', start); el.addEventListener('touchstart', start);
+        }
+
+        // --- 4. INTELLIGENT PROPERTIES ---
+        function selectEl(el) {
+            selectedEl = el;
+            document.querySelectorAll('.element').forEach(e=>e.classList.remove('selected'));
+            el.classList.add('selected');
+            document.getElementById('propsPanel').classList.add('active');
+            
+            // Populate Fields
+            document.getElementById('p-id').value = el.id;
+            document.getElementById('p-script').value = el.dataset.script || '';
+            document.getElementById('p-w').value = parseInt(el.style.width)||'';
+            document.getElementById('p-h').value = parseInt(el.style.height)||'';
+            
+            // Text Field
+            const txt = document.getElementById('p-text');
+            if(el.dataset.type === 'text' || el.dataset.type === 'button') {
+                txt.disabled = false; txt.value = el.innerText;
+            } else { txt.disabled = true; txt.value = ''; }
+
+            populateActions(el.dataset.type);
+        }
+
+        function saveProps() {
+            if(!selectedEl) return;
+            selectedEl.dataset.script = document.getElementById('p-script').value;
+            selectedEl.style.width = document.getElementById('p-w').value + 'px';
+            selectedEl.style.height = document.getElementById('p-h').value + 'px';
+            selectedEl.style.backgroundColor = document.getElementById('p-bg').value;
+            selectedEl.style.color = document.getElementById('p-color').value;
+            if(selectedEl.dataset.type === 'text' || selectedEl.dataset.type === 'button') {
+                selectedEl.innerText = document.getElementById('p-text').value;
+            }
+            pages[currentPage] = frame.innerHTML;
+        }
+
+        function deleteElement() {
+            if(selectedEl) { selectedEl.remove(); closePanel(); }
+        }
+
+        function closePanel() {
+            document.getElementById('propsPanel').classList.remove('active');
+            if(selectedEl) selectedEl.classList.remove('selected');
+            selectedEl = null;
+        }
+
+        function deselect() {
+           if(event.target.id === 'app-frame' || event.target.classList.contains('canvas-area')) closePanel();
+        }
+
+        // --- 5. SMART ACTION LIBRARY (The Core Feature) ---
+        function populateActions(type) {
+            const sel = document.getElementById('action-select');
+            sel.innerHTML = '<option value="">-- Choose Action --</option>';
+            
+            let actions = [];
+            
+            // General Actions
+            actions.push({ lbl: 'Go to Page (Navigate)', code: "goToPage('pageName');" });
+            actions.push({ lbl: 'Show/Hide Element', code: "toggle('id');" });
+            
+            if(type === 'button') {
+                actions.push({ lbl: '⬇️ Download File', code: "downloadFile('https://example.com/file.pdf', 'file.pdf');" });
+                actions.push({ lbl: '🔗 Open Website', code: "openUrl('https://google.com');" });
+                actions.push({ lbl: '⚠️ Show Alert', code: "alert('Clicked!');" });
+                actions.push({ lbl: '💾 Save Data', code: "saveData('name', getValue('inputID'));" });
+            } 
+            else if(type === 'video') {
+                actions.push({ lbl: '▶️ Play Video', code: "playMedia('id');" });
+                actions.push({ lbl: '⏸️ Pause Video', code: "pauseMedia('id');" });
+            }
+            else if(type === 'audio') {
+                actions.push({ lbl: '▶️ Play Sound', code: "playMedia('id');" });
+                actions.push({ lbl: '⏹️ Stop Sound', code: "stopMedia('id');" });
+            }
+            else if(type === 'image') {
+                actions.push({ lbl: '🔄 Change Image', code: "changeSrc('id', 'new_url');" });
+                actions.push({ lbl: '✨ Animation: Shake', code: "animate('id', 'shake');" });
+            }
+            else if(type === 'text') {
+                actions.push({ lbl: '📋 Copy to Clipboard', code: "copyText('id');" });
+                actions.push({ lbl: '🗣️ Speak Text', code: "speak(getText('id'));" });
+            }
+
+            actions.forEach(a => {
+                const opt = document.createElement('option');
+                opt.value = a.code; opt.innerText = a.lbl;
+                sel.appendChild(opt);
+            });
+        }
+
+        function insertAction() {
+            const val = document.getElementById('action-select').value;
+            if(val) {
+                const txt = document.getElementById('p-script');
+                txt.value += (txt.value ? '\n' : '') + val;
+                saveProps();
+            }
+        }
+
+        // --- 6. RUNTIME ENGINE (With Multi-Page Logic) ---
+        function toggleRun() {
+            document.body.classList.toggle('running');
+            if(document.body.classList.contains('running')) {
+                pages[currentPage] = frame.innerHTML; // Save state
+                closePanel();
+            } else {
+                // Restore logic
+                switchPage(currentPage); // Reset listeners
+            }
+        }
+
+        function executeLogic(el) {
+            const code = el.dataset.script;
+            if(!code) return;
+
+            // --- RUNTIME API ---
+            const goToPage = (name) => {
+                if(pages[name]) {
+                    // In editor runtime, we simulate page switch
+                    frame.innerHTML = pages[name];
+                    currentPage = name;
+                    // Note: In exported site, logic is different (toggle divs)
+                } else alert("Page not found: " + name);
+            };
+
+            const downloadFile = (url, name) => {
+                const a = document.createElement('a');
+                a.href = url; a.download = name || 'download';
+                a.target = '_blank';
+                document.body.appendChild(a); a.click(); a.remove();
+            };
+
+            const openUrl = (u) => window.open(u, '_blank');
+            const playMedia = (id) => { const e=document.getElementById(id); if(e){ const m=e.querySelector('video, audio'); if(m) m.play(); }};
+            const pauseMedia = (id) => { const e=document.getElementById(id); if(e){ const m=e.querySelector('video, audio'); if(m) m.pause(); }};
+            const stopMedia = (id) => { const e=document.getElementById(id); if(e){ const m=e.querySelector('video, audio'); if(m) {m.pause(); m.currentTime=0;} }};
+            const toggle = (id) => { const e=document.getElementById(id); if(e) e.style.display = e.style.display==='none'?'block':'none'; };
+            const animate = (id, anim) => { 
+                const e=document.getElementById(id); 
+                e.style.animation = 'none'; void e.offsetWidth; 
+                e.style.animation = `${anim} 0.5s`; 
+            };
+            const speak = (txt) => { const u = new SpeechSynthesisUtterance(txt); speechSynthesis.speak(u); };
+            const getValue = (id) => document.getElementById(id)?.querySelector('input')?.value || '';
+            const getText = (id) => document.getElementById(id)?.innerText || '';
+
+            // Execute
+            try { eval(code); } catch(e) { console.error(e); alert("Logic Error"); }
+        }
+        
+        function setAppBg() {
+            uploadAsset(url => frame.style.backgroundImage = `url(${url})`, 'image/*');
+        }
+
+        // --- 7. EXPORT ENGINE (Full Website) ---
+        function exportSite() {
+            pages[currentPage] = frame.innerHTML; // Final save
+            
+            const zip = new JSZip();
+            
+            // Build HTML
+            let allPagesHTML = '';
+            for(let pName in pages) {
+                const display = pName === 'home' ? 'block' : 'none';
+                allPagesHTML += `<div id="page-${pName}" class="app-page" style="display:${display}; height:100%; position:relative;">${pages[pName]}</div>`;
+            }
+
+            const bg = frame.style.backgroundImage;
+
+            const finalHTML = `<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Website</title>
+    <style>
+        body { margin:0; font-family:sans-serif; background:#111; color:white; min-height:100vh; }
+        #app-container { max-width:480px; margin:0 auto; background:white; height:100vh; position:relative; overflow:hidden; background-image:${bg}; background-size:cover; }
+        .element { position:absolute; cursor:pointer; }
+        .el-btn { display:flex; align-items:center; justify-content:center; transition:0.1s; box-shadow:0 2px 4px rgba(0,0,0,0.2); }
+        .el-btn:active { transform:scale(0.96); }
+        .el-input { pointer-events:auto; }
+        video, audio { pointer-events:auto; }
+        @keyframes shake { 0%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} 100%{transform:translateX(0)} }
+    </style>
+</head>
+<body>
+    <div id="app-container">
+        ${allPagesHTML}
+    </div>
+    <script>
+        // --- RUNTIME SCRIPT ---
+        document.addEventListener('click', e => {
+            const el = e.target.closest('.element');
+            if(el && el.dataset.script) execute(el.dataset.script, el);
+        });
+
+        function execute(code, context) {
+            const goToPage = (name) => {
+                document.querySelectorAll('.app-page').forEach(p => p.style.display = 'none');
+                const t = document.getElementById('page-'+name);
+                if(t) t.style.display = 'block';
+            };
+            const downloadFile = (url, name) => {
+                const a = document.createElement('a'); a.href=url; a.download=name||'file'; a.target='_blank'; 
+                document.body.appendChild(a); a.click(); a.remove();
+            };
+            const openUrl = (u) => window.open(u, '_blank');
+            const playMedia = (id) => { const e=document.getElementById(id); if(e){ const m=e.querySelector('video, audio'); if(m) m.play(); }};
+            const pauseMedia = (id) => { const e=document.getElementById(id); if(e){ const m=e.querySelector('video, audio'); if(m) m.pause(); }};
+            const toggle = (id) => { const e=document.getElementById(id); if(e) e.style.display = e.style.display==='none'?'block':'none'; };
+            const getValue = (id) => document.getElementById(id)?.querySelector('input')?.value || '';
+            
+            try { eval(code); } catch(e){ console.error(e); }
+        }
+    <\/script>
+</body>
+</html>`;
+
+            zip.file("index.html", finalHTML);
+            zip.generateAsync({type:"blob"}).then(c => saveAs(c, "MyWebsite.zip"));
+        }
+
+        // --- 8. SERVICE WORKER REGISTRATION (Auto-Install Logic) ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(reg => console.log('Service Worker Registered! Scope:', reg.scope))
+                    .catch(err => console.log('Service Worker Failed:', err));
+            });
+        }
+    </script>
+</body>
+</html>
